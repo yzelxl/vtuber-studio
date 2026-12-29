@@ -1080,6 +1080,41 @@ input[type="range"] {
   margin-top: 2px;
 }
 
+.prop-editor {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.prop-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.prop-tab {
+  padding: 5.5px 4px;
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.prop-tab.active {
+  border-color: var(--accent-cyan);
+  background: rgba(47, 214, 232, 0.22);
+  color: #fff;
+}
+
+.prop-drag-hint {
+  font-size: 11px;
+  color: #9ceeff;
+  background: rgba(47, 214, 232, 0.08);
+  border: 1px solid rgba(47, 214, 232, 0.2);
+  border-radius: 7px;
+  padding: 5px 8px;
+  margin-bottom: 7px;
+}
+
 .hidden {
   display: none !important;
 }

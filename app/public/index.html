@@ -104,6 +104,42 @@
           <button class="fx-btn" data-fx="sweat" title="Капля пота (W)"><span>W</span> 💧</button>
           <button class="fx-btn" data-fx="hype" title="Искры хайпа (E)"><span>E</span> ⚡</button>
         </div>
+        <div class="btn-row" style="margin-top:8px;">
+          <button id="btn-toggle-prop-ed" class="ghost">⚙ Настроить</button>
+          <button id="btn-quick-add-png" class="secondary">+ Своя PNG</button>
+        </div>
+        <div id="prop-editor" class="prop-editor hidden">
+          <div class="prop-tabs">
+            <button class="prop-tab active" data-pt="glasses">Очки</button>
+            <button class="prop-tab" data-pt="gamepad">Геймпад</button>
+            <button class="prop-tab" data-pt="mic">Микрофон</button>
+          </div>
+          <p class="prop-drag-hint">💡 Тащи мышкой прямо по аватару · колёсико — размер</p>
+          <label class="slider-row">
+            <span>Размер (<b id="val-prop-scale">1.00</b>×)</span>
+            <input type="range" id="rng-prop-scale" min="0.30" max="2.50" step="0.02" value="1.0" />
+          </label>
+          <label class="slider-row">
+            <span>Влево / Вправо X (<b id="val-prop-x">0</b>)</span>
+            <input type="range" id="rng-prop-x" min="-340" max="340" step="2" value="0" />
+          </label>
+          <label class="slider-row">
+            <span>Вверх / Вниз Y (<b id="val-prop-y">0</b>)</span>
+            <input type="range" id="rng-prop-y" min="-340" max="340" step="2" value="0" />
+          </label>
+          <label class="slider-row">
+            <span>Поворот (<b id="val-prop-rot">0</b>°)</span>
+            <input type="range" id="rng-prop-rot" min="-35" max="35" step="1" value="0" />
+          </label>
+          <label class="slider-row">
+            <span>Прозрачность (<b id="val-prop-opac">100</b>%)</span>
+            <input type="range" id="rng-prop-opac" min="0.1" max="1.0" step="0.02" value="1.0" />
+          </label>
+          <div class="btn-row" style="margin-top:6px;">
+            <button id="btn-prop-reset" class="ghost">Сброс этого</button>
+            <button id="btn-prop-reset-all" class="ghost">Сброс всех</button>
+          </div>
+        </div>
         <div id="custom-emo-stream-wrap" class="custom-emo-stream hidden">
           <div class="obs-label" style="margin-top:8px;">Кастомные эмоции PSD:</div>
           <div id="custom-emo-stream-grid" class="emo-grid"></div>
@@ -443,7 +479,7 @@
           <h3>Как убрать ложные срабатывания</h3>
           <p class="guide-text">Посмотри на шкалу <b>«Голос»</b> в момент, когда ты молчишь. Если полоска иногда достаёт до <b>красной риски</b> (из-за кулера, мышки или клавиатуры) — чуть сдвинь ползунок <b>«Порог шума»</b> вправо.</p>
           <h3>Эмоции и реквизит</h3>
-          <p class="guide-text">Клавиши <b>1–5</b> включают эмоции (Норма, Смех, Берсерк, Шок, Прищур). С галочкой <b>«Авто-эмоции»</b> широкая улыбка и удивление включаются сами. Кнопки <b>G / P / M</b> добавляют очки, руки с геймпадом и микрофон, а <b>Q / W / E</b> — комикс-эффекты (💢, 💧, ⚡).</p>
+          <p class="guide-text">Клавиши <b>1–5</b> включают эмоции (Норма, Смех, Берсерк, Шок, Прищур). С галочкой <b>«Авто-эмоции»</b> широкая улыбка и удивление включаются сами. Кнопки <b>G / P / M</b> добавляют очки, руки с геймпадом и микрофон, а кнопка <b>«⚙ Настроить»</b> позволяет двигать их мышкой, менять размер колёсиком, поворачивать и менять прозрачность (всё сразу повторяется в OBS). Кнопка <b>«+ Своя PNG»</b> добавляет любые твои картинки — шапки, ушки, кружки, стикеры!</p>
         </div>
 
         <div class="help-pane" data-hpane="psd">

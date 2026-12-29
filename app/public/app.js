@@ -139,6 +139,12 @@ const exprLayerToggles = document.getElementById("expr-layer-toggles");
 const btnExprTest = document.getElementById("btn-expr-test");
 const btnExprDelete = document.getElementById("btn-expr-delete");
 
+const DEFAULT_PROPS = () => ({
+  glasses: { x: 0, y: 0, scale: 1.0, rot: 0, opacity: 1.0 },
+  gamepad: { x: 0, y: 0, scale: 1.0, rot: 0, opacity: 1.0 },
+  mic: { x: 0, y: 0, scale: 1.0, rot: 0, opacity: 1.0 },
+});
+
 // Settings persisted in localStorage
 const settings = {
   bg: INIT_BG,
@@ -156,11 +162,17 @@ const settings = {
   showGlasses: false,
   showGamepad: false,
   showMicProp: true,
+  props: DEFAULT_PROPS(),
 };
 
 let activeTab = "stream"; // "stream" | "rigger"
 let showMeshWireframe = false;
 let editPivotsMode = true;
+
+// Builtin Prop Transform Editor state (drag + mouse wheel right on canvas!)
+let propEditOpen = false;
+let activePropKey = "glasses"; // "glasses" | "gamepad" | "mic"
+let propDragStart = null; // { key, startX, startY, origX, origY }
 
 // Keyform Mesh Sculpting state
 let sculptMode = false;
@@ -184,7 +196,16 @@ function loadSavedSettings() {
     const raw = localStorage.getItem("vtuber_studio_settings_v4");
     if (!raw) return;
     const saved = JSON.parse(raw);
+    const savedProps = saved.props;
     Object.assign(settings, saved);
+    settings.props = DEFAULT_PROPS();
+    if (savedProps && typeof savedProps === "object") {
+      for (const k of ["glasses", "gamepad", "mic"]) {
+        if (savedProps[k] && typeof savedProps[k] === "object") {
+          Object.assign(settings.props[k], savedProps[k]);
+        }
+      }
+    }
     if (params.get("bg")) settings.bg = params.get("bg");
     if (IS_OBS && !params.get("bg")) settings.bg = "transparent";
   } catch {}
@@ -524,6 +545,11 @@ function connectWebSocket() {
         settings.showGlasses = Boolean(msg.settings.showGlasses);
         settings.showGamepad = Boolean(msg.settings.showGamepad);
         settings.showMicProp = Boolean(msg.settings.showMicProp);
+        if (msg.settings.props && typeof msg.settings.props === "object") {
+          for (const k of ["glasses", "gamepad", "mic"]) {
+            if (msg.settings.props[k]) Object.assign(settings.props[k], msg.settings.props[k]);
+          }
+        }
       }
     } catch {}
   });
@@ -549,6 +575,7 @@ function sendStateToObs(now) {
       showGlasses: settings.showGlasses,
       showGamepad: settings.showGamepad,
       showMicProp: settings.showMicProp,
+      props: settings.props,
     },
   }));
 }
@@ -1555,6 +1582,7 @@ function drawEyebrow(targetCtx, side, liftVal, tiltRad) {
 
 function drawStudioMicProp(now, voiceVol, slide, rw, rh) {
   if (slide < 0.02) return;
+  const mp = settings.props.mic || { x: 0, y: 0, scale: 1, rot: 0, opacity: 1 };
   const sx = rw / 864;
   const sy = rh / 1152;
   const enterX = (1 - slide) * 240;
@@ -1562,7 +1590,12 @@ function drawStudioMicProp(now, voiceVol, slide, rw, rh) {
 
   ctx.save();
   ctx.scale(sx, sy);
-  ctx.translate(enterX, bob);
+  ctx.globalAlpha = clamp(mp.opacity ?? 1, 0.1, 1);
+  // Pivot at microphone capsule (648, 822) so scale/rotate feel super intuitive!
+  ctx.translate(648 + enterX + (mp.x || 0), 822 + bob + (mp.y || 0));
+  if (mp.rot) ctx.rotate(mp.rot);
+  ctx.scale(mp.scale ?? 1, mp.scale ?? 1);
+  ctx.translate(-648, -822);
 
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -1817,10 +1850,16 @@ function composeBuiltinHead(now) {
   }
 
   if (current.glassesSlide > 0.015) {
+    const gp = settings.props.glasses || { x: 0, y: 0, scale: 1, rot: 0, opacity: 1 };
     hctx.save();
     const dropY = (1 - current.glassesSlide) * -220;
-    hctx.globalAlpha = clamp(current.glassesSlide * 1.35, 0, 1);
-    hctx.translate(current.yaw * 5.0, current.pitch * 3.0 + dropY);
+    hctx.globalAlpha = clamp(current.glassesSlide * 1.35, 0, 1) * clamp(gp.opacity ?? 1, 0.1, 1);
+    const gx = 432 + current.yaw * 5.0 + (gp.x || 0);
+    const gy = 345 + current.pitch * 3.0 + dropY + (gp.y || 0);
+    hctx.translate(gx, gy);
+    if (gp.rot) hctx.rotate(gp.rot);
+    hctx.scale(gp.scale ?? 1, gp.scale ?? 1);
+    hctx.translate(-432, -345);
     hctx.drawImage(assets.glasses, 0, 0);
     hctx.restore();
   }
@@ -2052,20 +2091,51 @@ function renderAvatar(now) {
     composePsdGroup(psdFgCtx, psdProject, "fg", renderState);
     ctx.drawImage(psdFgCanvas, 0, 0);
   } else if (current.gamepadSlide > 0.015) {
+    const pp = settings.props.gamepad || { x: 0, y: 0, scale: 1, rot: 0, opacity: 1 };
     const gpSlideY = (1 - current.gamepadSlide) * 320;
-    const playTilt = Math.sin(now * 0.0055) * 0.022 + current.roll * 0.12;
-    const playX = Math.sin(now * 0.004) * 5 + current.bodyYaw * 12;
-    const playY = Math.cos(now * 0.009) * 3.5 + breathY * 0.65 - current.voiceBounce * 0.6 + gpSlideY;
+    const playTilt = Math.sin(now * 0.0055) * 0.022 + current.roll * 0.12 + (pp.rot || 0);
+    const playX = Math.sin(now * 0.004) * 5 + current.bodyYaw * 12 + (pp.x || 0);
+    const playY = Math.cos(now * 0.009) * 3.5 + breathY * 0.65 - current.voiceBounce * 0.6 + gpSlideY + (pp.y || 0);
 
     ctx.save();
-    ctx.translate(432 + playX, 1020 + playY);
+    ctx.globalAlpha = clamp(pp.opacity ?? 1, 0.1, 1);
+    ctx.translate(432 + playX, 980 + playY);
     ctx.rotate(playTilt);
-    ctx.translate(-432, -1020);
+    ctx.scale(pp.scale ?? 1, pp.scale ?? 1);
+    ctx.translate(-432, -980);
     ctx.drawImage(assets.gamepadHands, 0, 0);
     ctx.restore();
   }
 
   drawStudioMicProp(now, Math.max(target.voiceVol, current.mouthOpen * 0.5), current.micSlide, rw, rh);
+
+  // Subtle selection outline when Stream -> "⚙ Настроить" prop editor is open
+  if (!IS_OBS && activeTab === "stream" && propEditOpen) {
+    const boxMap = {
+      glasses: { cx: 432, cy: 345, w: 260, h: 100, show: settings.showGlasses, label: "Очки" },
+      gamepad: { cx: 432, cy: 980, w: 390, h: 250, show: settings.showGamepad, label: "Геймпад" },
+      mic: { cx: 648, cy: 822, w: 120, h: 165, show: settings.showMicProp, label: "Микрофон" },
+    };
+    const b = boxMap[activePropKey];
+    const p = settings.props[activePropKey];
+    if (b && b.show && p) {
+      ctx.save();
+      ctx.scale(rw / 864, rh / 1152);
+      ctx.translate(b.cx + (p.x || 0), b.cy + (p.y || 0));
+      if (p.rot) ctx.rotate(p.rot);
+      const bw = b.w * (p.scale ?? 1);
+      const bh = b.h * (p.scale ?? 1);
+      ctx.strokeStyle = "rgba(47, 214, 232, 0.9)";
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(-bw * 0.5, -bh * 0.5, bw, bh);
+      ctx.setLineDash([]);
+      ctx.font = "bold 14px Inter, sans-serif";
+      ctx.fillStyle = "#7eeeff";
+      ctx.fillText(`${b.label} · тяни мышкой`, -bw * 0.5, -bh * 0.5 - 8);
+      ctx.restore();
+    }
+  }
 
   // === 4. INOCHI2D / LIVE2D EDITOR OVERLAY (Wireframe Mesh + Draggable Pivots!) ===
   drawRigEditorOverlay(rw, rh);
@@ -2853,6 +2923,181 @@ function initUI() {
     syncPropButtons();
     saveSettings();
   });
+
+  // === Inline Prop Transform Editor (Glasses / Gamepad / Mic: Move, Scale, Rotate, Opacity + Drag/Wheel!) ===
+  const btnTogglePropEd = document.getElementById("btn-toggle-prop-ed");
+  const btnQuickAddPng = document.getElementById("btn-quick-add-png");
+  const propEditor = document.getElementById("prop-editor");
+  const rngPropScale = document.getElementById("rng-prop-scale");
+  const rngPropX = document.getElementById("rng-prop-x");
+  const rngPropY = document.getElementById("rng-prop-y");
+  const rngPropRot = document.getElementById("rng-prop-rot");
+  const rngPropOpac = document.getElementById("rng-prop-opac");
+  const valPropScale = document.getElementById("val-prop-scale");
+  const valPropX = document.getElementById("val-prop-x");
+  const valPropY = document.getElementById("val-prop-y");
+  const valPropRot = document.getElementById("val-prop-rot");
+  const valPropOpac = document.getElementById("val-prop-opac");
+  const btnPropReset = document.getElementById("btn-prop-reset");
+  const btnPropResetAll = document.getElementById("btn-prop-reset-all");
+
+  const syncPropSliders = () => {
+    const p = settings.props[activePropKey];
+    if (!p) return;
+    rngPropScale.value = String(p.scale);
+    rngPropX.value = String(Math.round(p.x));
+    rngPropY.value = String(Math.round(p.y));
+    rngPropRot.value = String(Math.round((p.rot * 180) / Math.PI));
+    rngPropOpac.value = String(p.opacity);
+    valPropScale.textContent = p.scale.toFixed(2);
+    valPropX.textContent = String(Math.round(p.x));
+    valPropY.textContent = String(Math.round(p.y));
+    valPropRot.textContent = String(Math.round((p.rot * 180) / Math.PI));
+    valPropOpac.textContent = String(Math.round(p.opacity * 100));
+    document.querySelectorAll(".prop-tab").forEach((t) => t.classList.toggle("active", t.dataset.pt === activePropKey));
+  };
+
+  const ensurePropVisible = (k) => {
+    if (k === "glasses") settings.showGlasses = true;
+    else if (k === "gamepad") settings.showGamepad = true;
+    else if (k === "mic") settings.showMicProp = true;
+    syncPropButtons();
+  };
+
+  btnTogglePropEd.addEventListener("click", () => {
+    propEditOpen = !propEditOpen;
+    propEditor.classList.toggle("hidden", !propEditOpen);
+    btnTogglePropEd.classList.toggle("active", propEditOpen);
+    if (propEditOpen) {
+      ensurePropVisible(activePropKey);
+      syncPropSliders();
+      canvas.style.cursor = "grab";
+      statusText.textContent = "Тащи очки/геймпад/микрофон мышкой · колёсико = размер";
+    } else if (!sculptMode) {
+      canvas.style.cursor = "";
+    }
+  });
+
+  // One-click "+ Своя PNG" directly from Stream tab (switches to PSD rig + opens PNG picker!)
+  btnQuickAddPng.addEventListener("click", async () => {
+    document.querySelector('.tab-btn[data-tab="rigger"]')?.click();
+    if (modelMode !== "psd" || !psdProject) {
+      await openBuiltInExportedPsd();
+    }
+    filePngAccInput.click();
+  });
+
+  document.querySelectorAll(".prop-tab").forEach((t) => {
+    t.addEventListener("click", () => {
+      activePropKey = t.dataset.pt;
+      ensurePropVisible(activePropKey);
+      syncPropSliders();
+      saveSettings();
+    });
+  });
+
+  rngPropScale.addEventListener("input", () => {
+    settings.props[activePropKey].scale = Number(rngPropScale.value);
+    syncPropSliders();
+    saveSettings();
+  });
+  rngPropX.addEventListener("input", () => {
+    settings.props[activePropKey].x = Number(rngPropX.value);
+    syncPropSliders();
+    saveSettings();
+  });
+  rngPropY.addEventListener("input", () => {
+    settings.props[activePropKey].y = Number(rngPropY.value);
+    syncPropSliders();
+    saveSettings();
+  });
+  rngPropRot.addEventListener("input", () => {
+    settings.props[activePropKey].rot = (Number(rngPropRot.value) * Math.PI) / 180;
+    syncPropSliders();
+    saveSettings();
+  });
+  rngPropOpac.addEventListener("input", () => {
+    settings.props[activePropKey].opacity = Number(rngPropOpac.value);
+    syncPropSliders();
+    saveSettings();
+  });
+  btnPropReset.addEventListener("click", () => {
+    settings.props[activePropKey] = { x: 0, y: 0, scale: 1.0, rot: 0, opacity: 1.0 };
+    syncPropSliders();
+    saveSettings();
+  });
+  btnPropResetAll.addEventListener("click", () => {
+    settings.props = DEFAULT_PROPS();
+    syncPropSliders();
+    saveSettings();
+  });
+
+  // Direct mouse drag & scroll-wheel resize for Glasses / Gamepad / Mic when Prop Editor is open!
+  if (!IS_OBS) {
+    canvas.addEventListener("pointerdown", (e) => {
+      if (activeTab !== "stream" || !propEditOpen) return;
+      const pt = clientToModelCoords(e.clientX, e.clientY);
+      const sx = 864 / worldXform.rw;
+      const sy = 1152 / worldXform.rh;
+      const mx = pt.x * sx;
+      const my = pt.y * sy;
+
+      // Smart hit-test visible props (pick closest center inside box), fallback to activePropKey
+      const candidates = [
+        { key: "mic", cx: 648 + settings.props.mic.x, cy: 822 + settings.props.mic.y, r: 105 * settings.props.mic.scale, show: settings.showMicProp },
+        { key: "glasses", cx: 432 + settings.props.glasses.x, cy: 345 + settings.props.glasses.y, r: 145 * settings.props.glasses.scale, show: settings.showGlasses },
+        { key: "gamepad", cx: 432 + settings.props.gamepad.x, cy: 980 + settings.props.gamepad.y, r: 215 * settings.props.gamepad.scale, show: settings.showGamepad },
+      ].filter((c) => c.show && Math.hypot(mx - c.cx, my - c.cy) <= c.r);
+
+      let chosen = activePropKey;
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => Math.hypot(mx - a.cx, my - a.cy) - Math.hypot(mx - b.cx, my - b.cy));
+        chosen = candidates[0].key;
+      }
+      activePropKey = chosen;
+      ensurePropVisible(chosen);
+      syncPropSliders();
+      propDragStart = {
+        key: chosen,
+        startX: mx,
+        startY: my,
+        origX: settings.props[chosen].x,
+        origY: settings.props[chosen].y,
+      };
+      canvas.style.cursor = "grabbing";
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!propDragStart) return;
+      const pt = clientToModelCoords(e.clientX, e.clientY);
+      const mx = pt.x * (864 / worldXform.rw);
+      const my = pt.y * (1152 / worldXform.rh);
+      const p = settings.props[propDragStart.key];
+      p.x = clamp(propDragStart.origX + (mx - propDragStart.startX), -340, 340);
+      p.y = clamp(propDragStart.origY + (my - propDragStart.startY), -340, 340);
+      syncPropSliders();
+    });
+
+    const endPropDrag = () => {
+      if (!propDragStart) return;
+      propDragStart = null;
+      canvas.style.cursor = propEditOpen ? "grab" : "";
+      saveSettings();
+    };
+    canvas.addEventListener("pointerup", endPropDrag);
+    canvas.addEventListener("pointercancel", endPropDrag);
+
+    canvas.addEventListener("wheel", (e) => {
+      if (activeTab !== "stream" || !propEditOpen) return;
+      e.preventDefault();
+      const p = settings.props[activePropKey];
+      const delta = e.deltaY < 0 ? 0.05 : -0.05;
+      p.scale = clamp(Math.round((p.scale + delta) * 100) / 100, 0.3, 2.5);
+      syncPropSliders();
+      saveSettings();
+    }, { passive: false });
+  }
 
   document.querySelectorAll(".fx-btn").forEach((b) => {
     b.addEventListener("click", () => triggerFx(b.dataset.fx));
