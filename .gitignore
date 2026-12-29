@@ -1,0 +1,15 @@
+# Dependencies & runtime caches
+app/node_modules/
+node_modules/
+
+# Temporary uploaded PSDs / PNG accessories
+app/public/uploads/*
+!app/public/uploads/.gitkeep
+
+# Built portable release archive (attached to GitHub Releases)
+VTuberStudio_Portable.zip
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+*.log
